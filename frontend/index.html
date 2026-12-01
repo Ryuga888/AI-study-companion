@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Study Companion</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --text: #1a202c;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --ok: #16a34a;
+      --warn: #d97706;
+      --bad: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: #0f172a;
+      color: #fff;
+      padding: 14px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    header span { font-size: 13px; color: #94a3b8; }
+    main {
+      max-width: 1100px;
+      margin: 24px auto;
+      padding: 0 16px 48px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input, select, button {
+      font: inherit;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    input, select { background: #fff; }
+    button {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      cursor: pointer;
+      font-weight: 500;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary {
+      background: #fff;
+      color: var(--text);
+      border-color: var(--border);
+    }
+    button.secondary:hover { background: #f1f5f9; }
+    button.danger {
+      background: var(--bad);
+      border-color: var(--bad);
+    }
+    button.small { padding: 4px 10px; font-size: 13px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .badge.ok { background: #dcfce7; color: #166534; }
+    .badge.warn { background: #fef3c7; color: #92400e; }
+    .badge.bad { background: #fee2e2; color: #991b1b; }
+    ul.list { list-style: none; padding: 0; margin: 10px 0 0; }
+    ul.list li {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .topic-edit-row {
+      display: grid;
+      grid-template-columns: 1fr 90px 80px;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .quiz-q {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-top: 10px;
+    }
+    .status-bar {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      display: none;
+      max-width: 360px;
+      z-index: 100;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AI Study Companion</h1>
+    <span>Grounded, Deterministic Study Loop</span>
+  </header>
+
+  <main>
+    <!-- 1. Course Selection / Creation -->
+    <section class="card">
+      <h2>1. Course</h2>
+      <div class="row" style="margin-bottom: 10px;">
+        <select id="courseSelect" style="min-width: 240px;"></select>
+        <button class="secondary" onclick="refreshCourseState()">Refresh</button>
+        <button class="danger small" onclick="deleteSelectedCourse()">Delete Course</button>
+      </div>
+      <div class="row">
+        <input id="courseName" placeholder="Course name (e.g. Algorithms)" />
+        <input id="examDate" type="date" />
+        <input id="hoursPerDay" type="number" step="0.5" min="0.5" max="16" value="2" style="width: 95px;" title="Hours/day" />
+        <button onclick="createCourse()">Create Course</button>
+      </div>
+    </section>
+
+    <!-- 2. Documents Upload -->
+    <section class="card">
+      <h2>2. Upload Syllabus &amp; Notes</h2>
+      <div class="row">
+        <select id="docType">
+          <option value="syllabus">Syllabus</option>
+          <option value="notes">Notes</option>
+          <option value="past_paper">Past Paper</option>
+        </select>
+        <input id="docFile" type="file" accept=".pdf,.docx,.md,.txt" />
+        <button onclick="uploadDocument()">Upload &amp; Ingest</button>
+      </div>
+      <ul id="docList" class="list"></ul>
+    </section>
+
+    <!-- 3. Topics & Coverage -->
+    <section class="card">
+      <h2>
+        3. Topics &amp; Coverage Gaps
+        <span class="row">
+          <button class="small" onclick="extractTopics()">Extract from Syllabus</button>
+          <button class="small secondary" onclick="mapNotes()">Map Notes &amp; Check Coverage</button>
+        </span>
+      </h2>
+      <div id="coverageSummary" class="muted" style="margin-bottom: 10px;">No coverage check run yet.</div>
+      <div id="topicsContainer"></div>
+      <div class="row" style="margin-top: 8px;">
+        <button class="small secondary" onclick="addTopicRow()">+ Add Topic</button>
+        <button class="small" onclick="saveTopics()">Save Topic Edits</button>
+      </div>
+    </section>
+
+    <!-- 4. Study Plan -->
+    <section class="card">
+      <h2>
+        4. Study Plan
+        <button class="small" onclick="generatePlan()">Generate / Replan</button>
+      </h2>
+      <div id="planMeta" class="muted">No plan generated yet.</div>
+      <ul id="planTasks" class="list"></ul>
+    </section>
+
+    <!-- 5. Grounded Quiz -->
+    <section class="card">
+      <h2>5. Grounded Quiz</h2>
+      <div class="row">
+        <select id="quizTopicSelect" style="min-width: 240px;"></select>
+        <button onclick="generateQuiz()">Generate Quiz</button>
+      </div>
+      <div id="quizContainer"></div>
+    </section>
+
+    <!-- 6. Mastery Dashboard -->
+    <section class="card">
+      <h2>
+        6. Mastery Dashboard
+        <button class="small secondary" onclick="loadMastery()">Refresh Mastery</button>
+      </h2>
+      <ul id="masteryList" class="list"></ul>
+    </section>
+  </main>
+
+  <div id="statusBar" class="status-bar"></div>
+
+  <script>
+    const API = "/v1";
+    let courses = [];
+    let currentTopics = [];
+    let currentCoverage = null;
+
+    // Default exam date 14 days from today
+    (() => {
+      const d = new Date(Date.now() + 14 * 86400000);
+      document.getElementById("examDate").value = d.toISOString().slice(0, 10);
+    })();
+
+    function notify(msg, isErr = false) {
+      const el = document.getElementById("statusBar");
+      el.textContent = msg;
+      el.style.background = isErr ? "#991b1b" : "#0f172a";
+      el.style.display = "block";
+      clearTimeout(el._t);
+      el._t = setTimeout(() => (el.style.display = "none"), 3500);
+    }
+
+    async function apiFetch(path, opts = {}) {
+      const res = await fetch(API + path, opts);
+      if (!res.ok) {
+        let detail = res.statusText;
+        try {
+          const data = await res.json();
+          detail = data.detail || JSON.stringify(data);
+        } catch {}
+        throw new Error(detail);
+      }
+      if (res.status === 204) return null;
+      return res.json();
+    }
+
+    function selectedCourseId() {
+      return document.getElementById("courseSelect").value || null;
+    }
+
+    async function loadCourses(selectId = null) {
+      courses = await apiFetch("/courses");
+      const sel = document.getElementById("courseSelect");
+      sel.innerHTML = "";
+      if (!courses.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "-- Create a course --";
+        sel.appendChild(opt);
+        return;
+      }
+      for (const c of courses) {
+        const opt = document.createElement("option");
+        opt.value = c.id;
+        opt.textContent = `${c.name} (Exam: ${c.exam_date}, ${c.hours_per_day}h/d)`;
+        sel.appendChild(opt);
+      }
+      if (selectId) sel.value = selectId;
+      await refreshCourseState();
+    }
+
+    document.getElementById("courseSelect").addEventListener("change", refreshCourseState);
+
+    async function createCourse() {
+      const name = document.getElementById("courseName").value.trim();
+      const exam_date = document.getElementById("examDate").value;
+      const hours_per_day = parseFloat(document.getElementById("hoursPerDay").value || "2");
+      if (!name || !exam_date) return notify("Enter course name and exam date", true);
+      try {
+        const created = await apiFetch("/courses", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, exam_date, hours_per_day }),
+        });
+        document.getElementById("courseName").value = "";
+        notify(`Created course: ${created.name}`);
+        await loadCourses(created.id);
+      } catch (e) {
+        notify(e.message, true);
+      }
+    }
+
+    async function deleteSelectedCourse() {
+      const cid = selectedCourseId();
+      if (!cid) return;
+      try {
+        await apiFetch(`/courses/${cid}`, { method: "DELETE" });
+        notify("Course deleted");
+        await loadCourses();
+      } catch (e) {
+        notify(e.message, true);
+      }
+    }
+
+    async function refreshCourseState() {
+      const cid = selectedCourseId();
+      if (!cid) {
+        document.getElementById("docList").innerHTML = "";
+        document.getElementById("topicsContainer").innerHTML = "";
+        document.getElementById("planTasks").innerHTML = "";
+        document.getElementById("masteryList").innerHTML = "";
+        return;
+      }
+      await Promise.all([loadDocuments(), loadTopics(), loadCoverage(), loadPlan(), loadMastery()]);
+    }
+
+    async function loadDocuments() {
+      const cid = selectedCourseId();
+      if (!cid) return;
+      const docs = await apiFetch(`/courses/${cid}/documents`);
+      const ul = document.getElementById("docList");
+      ul.innerHTML = docs.length ? "" : "<li class='muted'>No documents uploaded yet.</li>";
+      for (const d of docs) {
+        const li = document.createElement("li");
+        li.innerHTML = `
+          <span><strong>${d.type}</strong> — pages: ${d.page_count ?? "?"}, quality: ${d.parse_quality_score ?? "?"}</span>
+          <span class="badge ${d.status === "ready" ? "ok" : "warn"}">${d.status}</span>
+        `;
+        ul.appendChild(li);
+      }
+    }
+
+    async function uploadDocument() {
+      const cid = selectedCourseId();
+      const fileInput = document.getElementById("docFile");
+      const docType = document.getElementById("docType").value;
+      if (!cid || !fileInput.files.length) return notify("Select a course and file", true);
+      const fd = new FormData();
+      fd.append("file", fileInput.files[0]);
+      fd.append("doc_type", docType);
+      try {
+        notify("Uploading & ingesting...");
+        await apiFetch(`/courses/${cid}/documents`, { method: "POST", body: fd });
+        fileInput.value = "";
+        notify("Document ingested & embedded");
+        await loadDocuments();
+      } catch (e) {
+        notify(e.message, true);
+      }
+    }
+
+    async function extractTopics() {
+      const cid = selectedCourseId();
+      if (!cid) return;
+      try {
+        currentTopics = await apiFetch(`/courses/${cid}/topics/extract`, { method: "POST" });
+        notify(`Extracted ${currentTopics.length} topics`);
+        renderTopics();
+      } catch (e) {
+        notify(e.message, true);
+      }
+    }
+
+    async function loadTopics() {
+      const cid = selectedCourseId();
+      if (!cid) return;
+      currentTopics = await apiFetch(`/courses/${cid}/topics`);
+      renderTopics();
+    }
+
+    function renderTopics() {
+      const container = document.getElementById("topicsContainer");
+      const quizSel = document.getElementById("quizTopicSelect");
+      container.innerHTML = "";
+      quizSel.innerHTML = "";
+      const gapSet = new Set((currentCoverage && currentCoverage.gap_topics) || []);
+      const mappedSet = new Set((currentCoverage && currentCoverage.mapped_topics) || []);
+
+      currentTopics.forEach((t, idx) => {
+        const row = document.createElement("div");
+        row.className = "topic-edit-row";
+        const badge = gapSet.has(t.id)
+          ? '<span class="badge bad">Gap</span>'
+          : mappedSet.has(t.id)
+          ? '<span class="badge ok">Covered</span>'
+          : "";
+        row.innerHTML = `
+          <div class="row" style="gap:6px;">
+            <input data-idx="${idx}" class="topic-title" value="${escapeHtml(t.title)}" style="flex:1;" />
+            ${badge}
+          </div>
+          <input data-idx="${idx}" class="topic-weight" type="number" step="0.1" min="0.1" value="${t.weight}" title="Weight" />
+          <button class="small secondary" onclick="removeTopicRow(${idx})">Remove</button>
+        `;
+        container.appendChild(row);
+
+        const opt = document.createElement("option");
+        opt.value = t.id;
+        opt.textContent = t.title;
+        quizSel.appendChild(opt);
+      });
+    }
+
+    function addTopicRow() {
+      currentTopics.push({ title: "New Topic", weight: 1.0, source: "user", order_index: currentTopics.length });
+      renderTopics();
+    }
+
+    function removeTopicRow(idx) {
+      currentTopics.splice(idx, 1);
+      renderTopics();
+    }
+
+    async function saveTopics() {
+      const cid = selectedCourseId();
+      if (!cid) return;
+      const titles = document.querySelectorAll(".topic-title");
+      const weights = document.querySelectorAll(".topic-weight");
+      const payload = Array.from(titles).map((el, i) => ({
+        title: el.value.trim() || `Topic ${i + 1}`,
+        weight: parseFloat(weights[i].value || "1.0"),
+        source: (currentTopics[i] && currentTopics[i].source) || "user",
+        order_index: i,
+      }));
+      try {
+        currentTopics = await apiFetch(`/courses/${cid}/topics`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        notify("Topics saved");
+        renderTopics();
+      } catch (e) {
+        notify(e.message, true);
+      }
+    }
+
+    async function mapNotes() {
+      const cid = selectedCourseId();
+      if (!cid) return;
+      try {
+        currentCoverage = await apiFetch(`/courses/${cid}/map-notes`, { method: "POST" });
+        renderCoverage();
+        renderTopics();
+        notify(`Coverage: ${currentCoverage.coverage_pct}%`);
+      } catch (e) {
+        notify(e.message, true);
+      }
+    }
+
+    async function loadCoverage() {
+      const cid = selectedCourseId();
+      if (!cid) return;
+      currentCoverage = await apiFetch(`/courses/${cid}/coverage`);
+      renderCoverage();
+      renderTopics();
+    }
+
+    function renderCoverage() {
+      const el = document.getElementById("coverageSummary");
+      if (!currentCoverage) return;
+      el.textContent = `Coverage: ${currentCoverage.coverage_pct}% | Mapped topics: ${currentCoverage.mapped_topics.length} | Gap topics: ${currentCoverage.gap_topics.length} | Mappings: ${currentCoverage.mappings_count}`;
+    }
+
+    async function generatePlan() {
+      const cid = selectedCourseId();
+      if (!cid) return;
+      try {
+        const plan = await apiFetch(`/courses/${cid}/plans`, { method: "POST" });
+        renderPlan(plan);
+        notify(`Generated plan v${plan.version} (${plan.tasks.length} tasks)`);
+      } catch (e) {
+        notify(e.message, true);
+      }
+    }
+
+    async function loadPlan() {
+      const cid = selectedCourseId();
+      if (!cid) return;
+      try {
+        const plan = await apiFetch(`/courses/${cid}/plans/current`);
+        renderPlan(plan);
+      } catch {
+        document.getElementById("planMeta").textContent = "No plan generated yet.";
+        document.getElementById("planTasks").innerHTML = "";
+      }
+    }
+
+    function renderPlan(plan) {
+      document.getElementById("planMeta").textContent = `Plan v${plan.version} — ${plan.tasks.length} tasks`;
+      const topicMap = Object.fromEntries(currentTopics.map((t) => [t.id, t.title]));
+      const ul = document.getElementById("planTasks");
+      ul.innerHTML = "";
+      for (const task of plan.tasks) {
+        const li = document.createElement("li");
+        const done = task.status === "completed";
+        li.innerHTML = `
+          <span>
+            <strong>${task.date}</strong> ·
+            <span class="badge">${task.type}</span> ·
+            ${escapeHtml(topicMap[task.topic_id] || task.topic_id)} (${task.est_minutes}m)
+          </span>
+          <span class="row">
+            <span class="badge ${done ? "ok" : "warn"}">${task.status}</span>
+            ${done ? "" : `<button class="small" onclick="completeTask('${task.id}')">Mark Done</button>`}
+          </span>
+        `;
+        ul.appendChild(li);
+      }
+    }
+
+    async function completeTask(taskId) {
+      try {
+        await apiFetch(`/plan-tasks/${taskId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: "completed" }),
+        });
+        notify("Task marked completed");
+        await loadPlan();
+      } catch (e) {
+        notify(e.message, true);
+      }
+    }
+
+    async function generateQuiz() {
+      const tid = document.getElementById("quizTopicSelect").value;
+      if (!tid) return notify("Select a topic first", true);
+      try {
+        const qs = await apiFetch(`/topics/${tid}/quizzes?n=3`, { method: "POST" });
+        renderQuiz(qs);
+        notify(`Generated ${qs.length} grounded questions`);
+      } catch (e) {
+        notify(e.message, true);
+      }
+    }
+
+    function renderQuiz(questions) {
+      const container = document.getElementById("quizContainer");
+      container.innerHTML = "";
+      for (const q of questions) {
+        const div = document.createElement("div");
+        div.className = "quiz-q";
+        let inputHtml = "";
+        if (q.type === "mcq" && q.options) {
+          inputHtml = q.options
+            .map(
+              (opt, idx) => `
+              <label style="display:block;margin:4px 0;">
+                <input type="radio" name="q_${q.id}" value="${escapeHtml(opt)}" ${idx === 0 ? "" : ""} />
+                ${escapeHtml(opt)}
+              </label>`
+            )
+            .join("");
+        } else {
+          inputHtml = `<input id="ans_${q.id}" placeholder="Your short answer..." style="width:100%;margin-top:6px;" />`;
+        }
+        div.innerHTML = `
+          <div><strong>[${q.type.toUpperCase()}]</strong> ${escapeHtml(q.stem)}</div>
+          <div class="muted" style="margin:4px 0;">Citations (chunk IDs): ${q.source_chunk_ids.join(", ")}</div>
+          <div style="margin:8px 0;">${inputHtml}</div>
+          <div class="row">
+            <button class="small" onclick="submitAttempt('${q.id}', '${q.type}')">Submit Answer</button>
+            <button class="small secondary" onclick="flagQuestion('${q.id}')">Flag Quality</button>
+            <span id="res_${q.id}" class="muted"></span>
+          </div>
+          <div id="exp_${q.id}" class="muted" style="margin-top:6px;display:none;">Explanation: ${escapeHtml(q.explanation)}</div>
+        `;
+        container.appendChild(div);
+      }
+    }
+
+    async function submitAttempt(qid, qtype) {
+      let response = "";
+      if (qtype === "mcq") {
+        const checked = document.querySelector(`input[name="q_${qid}"]:checked`);
+        response = checked ? checked.value : "";
+      } else {
+        response = (document.getElementById(`ans_${qid}`).value || "").trim();
+      }
+      if (!response) return notify("Enter or select an answer", true);
+      try {
+        const res = await apiFetch("/attempts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question_id: qid, response, time_ms: 5000 }),
+        });
+        const badge = document.getElementById(`res_${qid}`);
+        badge.innerHTML = res.correct
+          ? '<span class="badge ok">Correct</span>'
+          : '<span class="badge bad">Incorrect</span>';
+        document.getElementById(`exp_${qid}`).style.display = "block";
+        await loadMastery();
+      } catch (e) {
+        notify(e.message, true);
+      }
+    }
+
+    async function flagQuestion(qid) {
+      try {
+        await apiFetch(`/questions/${qid}/flag?reason=user_flagged`, { method: "POST" });
+        notify("Question flagged");
+      } catch (e) {
+        notify(e.message, true);
+      }
+    }
+
+    async function loadMastery() {
+      const cid = selectedCourseId();
+      if (!cid) return;
+      const items = await apiFetch(`/courses/${cid}/mastery`);
+      const topicMap = Object.fromEntries(currentTopics.map((t) => [t.id, t.title]));
+      const ul = document.getElementById("masteryList");
+      ul.innerHTML = items.length ? "" : "<li class='muted'>No mastery data yet — take a quiz!</li>";
+      for (const m of items) {
+        const pct = Math.round(m.p_mastery * 100);
+        const cls = m.p_mastery < 0.6 ? "bad" : m.p_mastery < 0.8 ? "warn" : "ok";
+        const li = document.createElement("li");
+        li.innerHTML = `
+          <span><strong>${escapeHtml(topicMap[m.topic_id] || m.topic_id)}</strong> — evidence: ${m.evidence_count}</span>
+          <span class="badge ${cls}">Mastery: ${pct}%</span>
+        `;
+        ul.appendChild(li);
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    loadCourses();
+  </script>
+</body>
+</html>
